@@ -1,0 +1,20 @@
+version: 2
+
+# Nothing else watches the action versions pinned in action.yml and
+# .github/workflows, so a stale pin ages into a runtime deprecation before
+# anyone notices. Dependabot opens a single grouped pull request when any
+# action has a newer major or minor. Scoped to github-actions: this repository
+# has no package manifest.
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+    labels:
+      - "dependencies"
+      - "github-actions"
