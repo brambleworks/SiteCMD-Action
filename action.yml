@@ -1,16 +1,19 @@
 name: SiteCMD auto-fix
 description: >-
-  Runs one half of a SiteCMD fix job. In mode autofix (the default) the
-  untrusted fix job claims the job, applies template fixes, proves the build
-  and uploads the job artifact. In mode publish the trusted publish job
-  applies that artifact and opens the pull request or issue.
+  Runs the fix job of a SiteCMD auto-fix. The fix job claims the job, applies
+  the fix, proves the build and uploads the job artifact. It holds no token
+  that can write to the repository. The publish job that opens the pull
+  request or the issue is this repository's reusable workflow, publish.yml,
+  not a mode of this action.
 
 inputs:
   connect-origin:
     description: The SiteCMD Connect origin this job reports to; also the OIDC audience the CLI requests.
     required: true
   mode:
-    description: autofix or publish.
+    description: >-
+      autofix, the fix job and the only mode this release runs. The publish job
+      is this repository's reusable workflow, not a mode of this action.
     required: false
     default: autofix
   connection-export:
@@ -25,12 +28,8 @@ inputs:
     description: The site's CI token. Accepted now, used by the production-evidence job of a later release.
     required: false
     default: ""
-  job-id:
-    description: The job id (publish job only; the fix job reads it from the dispatch payload).
-    required: false
-    default: ""
   artifact-dir:
-    description: Where the job artifact is written (autofix) or read from (publish). Defaults to a runner-temporary directory.
+    description: Where the fix job writes the job artifact. Defaults to a runner-temporary directory.
     required: false
     default: ""
 
@@ -60,7 +59,6 @@ runs:
         echo "$SITECMD_INSTALL_DIR" >> "$GITHUB_PATH"
 
     - name: Run the fix job
-      if: inputs.mode == 'autofix'
       id: run
       shell: bash
       env:
@@ -98,7 +96,7 @@ runs:
         exit "$status"
 
     - name: Hand the artifact to the publish job
-      if: inputs.mode == 'autofix' && steps.run.outputs.publish == 'true'
+      if: steps.run.outputs.publish == 'true'
       uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
       with:
         name: sitecmd-job-${{ steps.run.outputs.job_id }}
@@ -106,19 +104,3 @@ runs:
         if-no-files-found: error
         retention-days: 1
 
-    - name: Run the publish job
-      if: inputs.mode == 'publish'
-      shell: bash
-      env:
-        SITECMD_CONNECT_ORIGIN: ${{ inputs.connect-origin }}
-        SITECMD_JOB_ID: ${{ inputs.job-id }}
-        SITECMD_ARTIFACT_DIR: ${{ inputs.artifact-dir }}
-      run: |
-        set -euo pipefail
-        if [ -z "$SITECMD_JOB_ID" ] || [ -z "$SITECMD_ARTIFACT_DIR" ]; then
-          echo "::error::publish mode needs job-id and artifact-dir"
-          exit 2
-        fi
-        sitecmd autofix publish-job "$SITECMD_JOB_ID" \
-          --connect-origin "$SITECMD_CONNECT_ORIGIN" \
-          --artifact-dir "$SITECMD_ARTIFACT_DIR"
