@@ -34,6 +34,10 @@ jobs:
           ref: ${{ inputs.base-sha }}
           persist-credentials: false
 
+      # A called workflow cannot use a composite action from its own repository
+      # without checking that repository out into the caller's workspace, so
+      # this is scripts/install-cli.sh inline, minus the runner guard: this job
+      # sets its own runs-on. scripts/check-pins.sh keeps the two pins equal.
       - name: Install the SiteCMD CLI
         env:
           SITECMD_CLI_VERSION: 1.5.0
@@ -45,10 +49,14 @@ jobs:
           work=$(mktemp -d "$RUNNER_TEMP/sitecmd-install.XXXXXX")
           curl --fail --silent --show-error --location --retry 3 --proto '=https' --tlsv1.2 \
             --output "$work/$archive" "https://releases.sitecmd.com/v${SITECMD_CLI_VERSION}/${archive}"
-          echo "${SITECMD_CLI_SHA256}  $work/$archive" | sha256sum --check --status
+          echo "${SITECMD_CLI_SHA256}  $work/$archive" | sha256sum --check --status \
+            || { echo "checksum mismatch for $archive" >&2; exit 1; }
           mkdir -p "$work/unpacked" "$SITECMD_INSTALL_DIR"
           tar -C "$work/unpacked" -xzf "$work/$archive"
-          [ "$("$work/unpacked/sitecmd" --version)" = "sitecmd ${SITECMD_CLI_VERSION}" ]
+          test -x "$work/unpacked/sitecmd"
+          reported=$("$work/unpacked/sitecmd" --version)
+          [ "$reported" = "sitecmd ${SITECMD_CLI_VERSION}" ] \
+            || { echo "downloaded CLI reported '$reported'" >&2; exit 1; }
           install -m 0755 "$work/unpacked/sitecmd" "$SITECMD_INSTALL_DIR/sitecmd"
           rm -rf "$work"
           echo "$SITECMD_INSTALL_DIR" >> "$GITHUB_PATH"
