@@ -12,8 +12,9 @@ inputs:
     required: true
   mode:
     description: >-
-      autofix, the fix job and the only mode this release runs. The publish job
-      is this repository's reusable workflow, not a mode of this action.
+      autofix, the fix job and the only mode this release runs; submit-commit
+      is accepted and does nothing yet. The publish job is this repository's
+      reusable workflow, not a mode of this action.
     required: false
     default: autofix
   connection-export:
@@ -35,11 +36,13 @@ inputs:
 
 outputs:
   publish:
-    description: true when the artifact carries something for the publish job.
-    value: ${{ steps.run.outputs.publish }}
+    description: >-
+      true when the artifact carries something for the publish job; false when
+      it does not, and when the action had nothing to run.
+    value: ${{ steps.run.outputs.publish == 'true' }}
   job_id:
     description: The job the fix job ran.
-    value: ${{ steps.run.outputs.job_id }}
+    value: ${{ steps.dispatch.outputs.job_id }}
   artifact_dir:
     description: The directory the artifact was written to.
     value: ${{ steps.run.outputs.artifact_dir }}
@@ -47,7 +50,55 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Validate the mode
+      id: mode
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+      run: |
+        set -euo pipefail
+        case "$MODE" in
+          autofix)
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            ;;
+          submit-commit)
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::submit-commit is not in this release"
+            exit 0
+            ;;
+          *)
+            echo "::error::unknown mode '$MODE'"
+            exit 2
+            ;;
+        esac
+
+    # Everything below runs only for a SiteCMD dispatch, so a run on any other
+    # event never downloads the CLI.
+    - name: Read the dispatch
+      id: dispatch
+      if: steps.mode.outputs.run == 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [ "$GITHUB_EVENT_NAME" != "repository_dispatch" ]; then
+          echo "run=false" >> "$GITHUB_OUTPUT"
+          echo "::notice::sitecmd-action has nothing to do for $GITHUB_EVENT_NAME in this release"
+          exit 0
+        fi
+        job_id=$(jq -r '.client_payload.job_id // empty' "$GITHUB_EVENT_PATH")
+        if [ -z "$job_id" ]; then
+          echo "::error::the dispatch carries no job_id"
+          exit 2
+        fi
+        if [[ ! "$job_id" =~ ^job_[0-9a-f]{16}$ ]]; then
+          echo "::error::the dispatch carries a malformed job_id"
+          exit 2
+        fi
+        echo "job_id=$job_id" >> "$GITHUB_OUTPUT"
+        echo "run=true" >> "$GITHUB_OUTPUT"
+
     - name: Install the SiteCMD CLI
+      if: steps.dispatch.outputs.run == 'true'
       shell: bash
       env:
         SITECMD_CLI_VERSION: 1.5.0
@@ -60,47 +111,40 @@ runs:
 
     - name: Run the fix job
       id: run
+      if: steps.dispatch.outputs.run == 'true'
       shell: bash
       env:
         SITECMD_CONNECTION_EXPORT: ${{ inputs.connection-export }}
         SITECMD_CONNECTION_PASSPHRASE: ${{ inputs.passphrase }}
         SITECMD_CONNECT_ORIGIN: ${{ inputs.connect-origin }}
         SITECMD_ARTIFACT_DIR: ${{ inputs.artifact-dir }}
+        SITECMD_JOB_ID: ${{ steps.dispatch.outputs.job_id }}
       run: |
         set -euo pipefail
-        if [ "$GITHUB_EVENT_NAME" != "repository_dispatch" ]; then
-          echo "publish=false" >> "$GITHUB_OUTPUT"
-          echo "::notice::sitecmd-action has nothing to do for $GITHUB_EVENT_NAME in this release"
-          exit 0
-        fi
-        job_id=$(jq -r '.client_payload.job_id // empty' "$GITHUB_EVENT_PATH")
-        if [ -z "$job_id" ]; then
-          echo "::error::the dispatch carries no job_id"
-          exit 2
-        fi
         artifact_dir="${SITECMD_ARTIFACT_DIR:-$RUNNER_TEMP/sitecmd-job}"
         mkdir -p "$artifact_dir"
         chmod 700 "$artifact_dir"
         outputs="$RUNNER_TEMP/sitecmd-outputs.txt"
-        echo "job_id=$job_id" >> "$GITHUB_OUTPUT"
+        rm -f "$outputs"
         echo "artifact_dir=$artifact_dir" >> "$GITHUB_OUTPUT"
-        set +e
-        sitecmd autofix run-job "$job_id" \
+        status=0
+        sitecmd autofix run-job "$SITECMD_JOB_ID" \
           --connect-origin "$SITECMD_CONNECT_ORIGIN" \
           --connection-export-env SITECMD_CONNECTION_EXPORT \
           --artifact-dir "$artifact_dir" \
-          --outputs "$outputs"
-        status=$?
-        set -e
-        if [ -f "$outputs" ]; then cat "$outputs" >> "$GITHUB_OUTPUT"; else echo "publish=false" >> "$GITHUB_OUTPUT"; fi
+          --outputs "$outputs" || status=$?
+        if [ -f "$outputs" ]; then
+          cat "$outputs" >> "$GITHUB_OUTPUT"
+        else
+          echo "publish=false" >> "$GITHUB_OUTPUT"
+        fi
         exit "$status"
 
     - name: Hand the artifact to the publish job
       if: steps.run.outputs.publish == 'true'
       uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
       with:
-        name: sitecmd-job-${{ steps.run.outputs.job_id }}
+        name: sitecmd-job-${{ steps.dispatch.outputs.job_id }}
         path: ${{ steps.run.outputs.artifact_dir }}
         if-no-files-found: error
         retention-days: 1
-
