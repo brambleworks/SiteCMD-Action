@@ -1,0 +1,124 @@
+name: SiteCMD auto-fix
+description: >-
+  Runs one half of a SiteCMD fix job. In mode autofix (the default) the
+  untrusted fix job claims the job, applies template fixes, proves the build
+  and uploads the job artifact. In mode publish the trusted publish job
+  applies that artifact and opens the pull request or issue.
+
+inputs:
+  connect-origin:
+    description: The SiteCMD Connect origin this job reports to; also the OIDC audience the CLI requests.
+    required: true
+  mode:
+    description: autofix or publish.
+    required: false
+    default: autofix
+  connection-export:
+    description: The encrypted connection export (fix job only). Carries the fingerprint key; keep it in a repository secret.
+    required: false
+    default: ""
+  passphrase:
+    description: The passphrase the connection export was encrypted with (fix job only).
+    required: false
+    default: ""
+  ci-token:
+    description: The site's CI token. Accepted now, used by the production-evidence job of a later release.
+    required: false
+    default: ""
+  job-id:
+    description: The job id (publish job only; the fix job reads it from the dispatch payload).
+    required: false
+    default: ""
+  artifact-dir:
+    description: Where the job artifact is written (autofix) or read from (publish). Defaults to a runner-temporary directory.
+    required: false
+    default: ""
+
+outputs:
+  publish:
+    description: true when the artifact carries something for the publish job.
+    value: ${{ steps.run.outputs.publish }}
+  job_id:
+    description: The job the fix job ran.
+    value: ${{ steps.run.outputs.job_id }}
+  artifact_dir:
+    description: The directory the artifact was written to.
+    value: ${{ steps.run.outputs.artifact_dir }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install the SiteCMD CLI
+      shell: bash
+      env:
+        SITECMD_CLI_VERSION: 1.5.0
+        SITECMD_CLI_SHA256: 0000000000000000000000000000000000000000000000000000000000000000
+        SITECMD_INSTALL_DIR: ${{ runner.temp }}/sitecmd-bin
+      run: |
+        set -euo pipefail
+        "$GITHUB_ACTION_PATH/scripts/install-cli.sh"
+        echo "$SITECMD_INSTALL_DIR" >> "$GITHUB_PATH"
+
+    - name: Run the fix job
+      if: inputs.mode == 'autofix'
+      id: run
+      shell: bash
+      env:
+        SITECMD_CONNECTION_EXPORT: ${{ inputs.connection-export }}
+        SITECMD_CONNECTION_PASSPHRASE: ${{ inputs.passphrase }}
+        SITECMD_CONNECT_ORIGIN: ${{ inputs.connect-origin }}
+        SITECMD_ARTIFACT_DIR: ${{ inputs.artifact-dir }}
+      run: |
+        set -euo pipefail
+        if [ "$GITHUB_EVENT_NAME" != "repository_dispatch" ]; then
+          echo "publish=false" >> "$GITHUB_OUTPUT"
+          echo "::notice::sitecmd-action has nothing to do for $GITHUB_EVENT_NAME in this release"
+          exit 0
+        fi
+        job_id=$(jq -r '.client_payload.job_id // empty' "$GITHUB_EVENT_PATH")
+        if [ -z "$job_id" ]; then
+          echo "::error::the dispatch carries no job_id"
+          exit 2
+        fi
+        artifact_dir="${SITECMD_ARTIFACT_DIR:-$RUNNER_TEMP/sitecmd-job}"
+        mkdir -p "$artifact_dir"
+        chmod 700 "$artifact_dir"
+        outputs="$RUNNER_TEMP/sitecmd-outputs.txt"
+        echo "job_id=$job_id" >> "$GITHUB_OUTPUT"
+        echo "artifact_dir=$artifact_dir" >> "$GITHUB_OUTPUT"
+        set +e
+        sitecmd autofix run-job "$job_id" \
+          --connect-origin "$SITECMD_CONNECT_ORIGIN" \
+          --connection-export-env SITECMD_CONNECTION_EXPORT \
+          --artifact-dir "$artifact_dir" \
+          --outputs "$outputs"
+        status=$?
+        set -e
+        if [ -f "$outputs" ]; then cat "$outputs" >> "$GITHUB_OUTPUT"; else echo "publish=false" >> "$GITHUB_OUTPUT"; fi
+        exit "$status"
+
+    - name: Hand the artifact to the publish job
+      if: inputs.mode == 'autofix' && steps.run.outputs.publish == 'true'
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      with:
+        name: sitecmd-job-${{ steps.run.outputs.job_id }}
+        path: ${{ steps.run.outputs.artifact_dir }}
+        if-no-files-found: error
+        retention-days: 1
+
+    - name: Run the publish job
+      if: inputs.mode == 'publish'
+      shell: bash
+      env:
+        SITECMD_CONNECT_ORIGIN: ${{ inputs.connect-origin }}
+        SITECMD_JOB_ID: ${{ inputs.job-id }}
+        SITECMD_ARTIFACT_DIR: ${{ inputs.artifact-dir }}
+      run: |
+        set -euo pipefail
+        if [ -z "$SITECMD_JOB_ID" ] || [ -z "$SITECMD_ARTIFACT_DIR" ]; then
+          echo "::error::publish mode needs job-id and artifact-dir"
+          exit 2
+        fi
+        sitecmd autofix publish-job "$SITECMD_JOB_ID" \
+          --connect-origin "$SITECMD_CONNECT_ORIGIN" \
+          --artifact-dir "$SITECMD_ARTIFACT_DIR"
