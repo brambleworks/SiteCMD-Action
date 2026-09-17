@@ -1,0 +1,71 @@
+name: SiteCMD publish
+# The trusted half of a fix job: a fresh runner, the customer's base commit
+# checked out without credentials, the fix job's artifact applied by the
+# SiteCMD CLI, and no repository-controlled command.
+# Referenced by the customer's workflow as
+# brambleworks/sitecmd-action/.github/workflows/publish.yml@<release sha>.
+on:
+  workflow_call:
+    inputs:
+      job-id:
+        description: The fix job whose artifact is published.
+        required: true
+        type: string
+      base-sha:
+        description: The commit the fix job ran against; the publish job refuses any other checkout.
+        required: true
+        type: string
+      connect-origin:
+        description: The SiteCMD Connect origin, also the OIDC audience.
+        required: true
+        type: string
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out the base commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ inputs.base-sha }}
+          persist-credentials: false
+
+      - name: Install the SiteCMD CLI
+        env:
+          SITECMD_CLI_VERSION: 1.5.0
+          SITECMD_CLI_SHA256: 0000000000000000000000000000000000000000000000000000000000000000
+          SITECMD_INSTALL_DIR: ${{ runner.temp }}/sitecmd-bin
+        run: |
+          set -euo pipefail
+          archive="sitecmd-cli_${SITECMD_CLI_VERSION}_linux-x86_64.tar.gz"
+          work=$(mktemp -d "$RUNNER_TEMP/sitecmd-install.XXXXXX")
+          curl --fail --silent --show-error --location --retry 3 --proto '=https' --tlsv1.2 \
+            --output "$work/$archive" "https://releases.sitecmd.com/v${SITECMD_CLI_VERSION}/${archive}"
+          echo "${SITECMD_CLI_SHA256}  $work/$archive" | sha256sum --check --status
+          mkdir -p "$work/unpacked" "$SITECMD_INSTALL_DIR"
+          tar -C "$work/unpacked" -xzf "$work/$archive"
+          [ "$("$work/unpacked/sitecmd" --version)" = "sitecmd ${SITECMD_CLI_VERSION}" ]
+          install -m 0755 "$work/unpacked/sitecmd" "$SITECMD_INSTALL_DIR/sitecmd"
+          rm -rf "$work"
+          echo "$SITECMD_INSTALL_DIR" >> "$GITHUB_PATH"
+
+      - name: Download the fix job's artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: sitecmd-job-${{ inputs.job-id }}
+          path: ${{ runner.temp }}/sitecmd-job
+
+      - name: Publish
+        env:
+          SITECMD_CONNECT_ORIGIN: ${{ inputs.connect-origin }}
+          SITECMD_JOB_ID: ${{ inputs.job-id }}
+          SITECMD_ARTIFACT_DIR: ${{ runner.temp }}/sitecmd-job
+        run: |
+          set -euo pipefail
+          sitecmd autofix publish-job "$SITECMD_JOB_ID" \
+            --connect-origin "$SITECMD_CONNECT_ORIGIN" \
+            --artifact-dir "$SITECMD_ARTIFACT_DIR"

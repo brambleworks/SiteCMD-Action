@@ -5,11 +5,11 @@
 # must be pinned to a commit.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-version_action=$(grep -E '^\s*SITECMD_CLI_VERSION:' action.yml | head -n1 | awk '{print $2}')
-sha_action=$(grep -E '^\s*SITECMD_CLI_SHA256:' action.yml | head -n1 | awk '{print $2}')
+version_action=$(grep -E '^\s*SITECMD_CLI_VERSION:' action.yml | head -n1 | awk '{print $2}' || true)
+sha_action=$(grep -E '^\s*SITECMD_CLI_SHA256:' action.yml | head -n1 | awk '{print $2}' || true)
 if [ -f .github/workflows/publish.yml ]; then
-  version_publish=$(grep -E '^\s*SITECMD_CLI_VERSION:' .github/workflows/publish.yml | head -n1 | awk '{print $2}')
-  sha_publish=$(grep -E '^\s*SITECMD_CLI_SHA256:' .github/workflows/publish.yml | head -n1 | awk '{print $2}')
+  version_publish=$(grep -E '^\s*SITECMD_CLI_VERSION:' .github/workflows/publish.yml | head -n1 | awk '{print $2}' || true)
+  sha_publish=$(grep -E '^\s*SITECMD_CLI_SHA256:' .github/workflows/publish.yml | head -n1 | awk '{print $2}' || true)
   [ -n "$version_action" ] && [ "$version_action" = "$version_publish" ] || { echo "SITECMD_CLI_VERSION differs between action.yml and publish.yml" >&2; exit 1; }
   [ -n "$sha_action" ] && [ "$sha_action" = "$sha_publish" ] || { echo "SITECMD_CLI_SHA256 differs between action.yml and publish.yml" >&2; exit 1; }
 else
