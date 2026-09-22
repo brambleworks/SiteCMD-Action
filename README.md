@@ -1,4 +1,4 @@
-# sitecmd-action
+# SiteCMD-Action
 
 The GitHub Action that runs a SiteCMD fix job in your own repository. SiteCMD
 finds an issue on your site and sends a fix job to your repository, where two
@@ -17,7 +17,7 @@ permission to write to your repository.
 
 The publish job is this repository's reusable workflow, not a mode of the
 action. Your workflow references it as
-`brambleworks/sitecmd-action/.github/workflows/publish.yml@<release sha>` and
+`brambleworks/SiteCMD-Action/.github/workflows/publish.yml@<release sha>` and
 passes `job-id`, `base-sha` and `connect-origin`. It runs on a fresh runner,
 checks out your base commit without credentials, and applies the artifact the
 fix job produced: a pull request when the fix is a template change, or an issue

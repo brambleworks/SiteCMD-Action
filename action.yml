@@ -82,7 +82,7 @@ runs:
         set -euo pipefail
         if [ "$GITHUB_EVENT_NAME" != "repository_dispatch" ]; then
           echo "run=false" >> "$GITHUB_OUTPUT"
-          echo "::notice::sitecmd-action has nothing to do for $GITHUB_EVENT_NAME in this release"
+          echo "::notice::SiteCMD-Action has nothing to do for $GITHUB_EVENT_NAME in this release"
           exit 0
         fi
         job_id=$(jq -r '.client_payload.job_id // empty' "$GITHUB_EVENT_PATH")

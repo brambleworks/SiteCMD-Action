@@ -8,7 +8,7 @@ set -euo pipefail
 : "${SITECMD_CLI_SHA256:?set SITECMD_CLI_SHA256}"
 install_dir="${SITECMD_INSTALL_DIR:-${RUNNER_TEMP:-/tmp}/sitecmd-bin}"
 if [[ "$(uname -s)" != "Linux" || "$(uname -m)" != "x86_64" ]]; then
-  echo "sitecmd-action runs on Linux x86_64 runners only" >&2
+  echo "SiteCMD-Action runs on Linux x86_64 runners only" >&2
   exit 2
 fi
 archive="sitecmd-cli_${SITECMD_CLI_VERSION}_linux-x86_64.tar.gz"

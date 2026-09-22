@@ -3,7 +3,7 @@ name: SiteCMD publish
 # checked out without credentials, the fix job's artifact applied by the
 # SiteCMD CLI, and no repository-controlled command.
 # Referenced by the customer's workflow as
-# brambleworks/sitecmd-action/.github/workflows/publish.yml@<release sha>.
+# brambleworks/SiteCMD-Action/.github/workflows/publish.yml@<release sha>.
 on:
   workflow_call:
     inputs:
