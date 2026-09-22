@@ -17,8 +17,14 @@ sha_action=$(pin SITECMD_CLI_SHA256 action.yml)
 if [ -f .github/workflows/publish.yml ]; then
   version_publish=$(pin SITECMD_CLI_VERSION .github/workflows/publish.yml)
   sha_publish=$(pin SITECMD_CLI_SHA256 .github/workflows/publish.yml)
-  [ -n "$version_action" ] && [ "$version_action" = "$version_publish" ] || { echo "SITECMD_CLI_VERSION is missing or differs between action.yml and publish.yml" >&2; exit 1; }
-  [ -n "$sha_action" ] && [ "$sha_action" = "$sha_publish" ] || { echo "SITECMD_CLI_SHA256 is missing or differs between action.yml and publish.yml" >&2; exit 1; }
+  if [ -z "$version_action" ] || [ "$version_action" != "$version_publish" ]; then
+    echo "SITECMD_CLI_VERSION is missing or differs between action.yml and publish.yml" >&2
+    exit 1
+  fi
+  if [ -z "$sha_action" ] || [ "$sha_action" != "$sha_publish" ]; then
+    echo "SITECMD_CLI_SHA256 is missing or differs between action.yml and publish.yml" >&2
+    exit 1
+  fi
 else
   [ -n "$version_action" ] || { echo "SITECMD_CLI_VERSION is missing from action.yml" >&2; exit 1; }
   [ -n "$sha_action" ] || { echo "SITECMD_CLI_SHA256 is missing from action.yml" >&2; exit 1; }
