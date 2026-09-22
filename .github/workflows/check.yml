@@ -14,11 +14,6 @@ jobs:
         with:
           persist-credentials: false
       - name: Check the pins agree
-        # Drop this env block with the first CLI release, which replaces the
-        # placeholder digest. check-pins.test.sh proves the check still
-        # refuses the placeholder without it.
-        env:
-          SITECMD_ALLOW_PLACEHOLDER_DIGEST: "1"
         run: bash scripts/check-pins.sh
       - name: Test the pin check
         run: bash scripts/check-pins.test.sh

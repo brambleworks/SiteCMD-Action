@@ -1,9 +1,9 @@
 # sitecmd-action
 
 The GitHub Action that runs a SiteCMD fix job in your own repository. SiteCMD
-finds an issue on your site, sends a fix job to your repository, and this action
-does the work there: it applies the fix, proves the build, and opens a pull
-request you review like any other.
+finds an issue on your site and sends a fix job to your repository, where two
+jobs do the work: this action applies the fix and proves the build, and a
+separate publish job opens the pull request or issue you review like any other.
 
 ## The fix job and the publish job
 

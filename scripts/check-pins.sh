@@ -34,7 +34,7 @@ if [[ "$sha_action" =~ ^0{64}$ ]]; then
   fi
 fi
 workflows=(.github/workflows/*.yml .github/workflows/*.yaml)
-if grep -nE '^[[:space:]]*(- )?uses:[[:space:]]*[^./][^@]*@' action.yml "${workflows[@]}" | grep -vE '@[0-9a-f]{40}( #.*)?$'; then
+if grep -nE '^[[:space:]]*(- )?uses:[[:space:]]*[^./][^@]*@' action.yml ${workflows[@]+"${workflows[@]}"} | grep -vE '@[0-9a-f]{40}( #.*)?$'; then
   echo "every third-party action must be pinned to a 40-character commit SHA" >&2
   exit 1
 fi
