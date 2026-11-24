@@ -1,0 +1,30 @@
+[
+  {
+    "check": "The CLI version and digest pins agree, and every action is pinned to a commit",
+    "command": "bash scripts/check-pins.sh",
+    "job": "check",
+    "stages": ["pr", "queue"],
+    "was": "check.yml"
+  },
+  {
+    "check": "The pin check rejects each broken pin",
+    "command": "bash scripts/check-pins.test.sh",
+    "job": "check",
+    "stages": ["pr", "queue"],
+    "was": "check.yml"
+  },
+  {
+    "check": "ci.yml is the only pull request workflow and CI needs every job",
+    "command": "bash scripts/check-ci-workflow.test.sh",
+    "job": "check",
+    "stages": ["pr", "queue"],
+    "was": "nowhere"
+  },
+  {
+    "check": "Shell scripts pass shellcheck",
+    "command": "shellcheck scripts/*.sh",
+    "job": "check",
+    "stages": ["pr", "queue"],
+    "was": "check.yml"
+  }
+]

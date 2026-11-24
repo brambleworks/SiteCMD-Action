@@ -37,10 +37,10 @@ mutate_version() {
   rm -f .github/workflows/publish.yml.bak
 }
 
-mutate_unpinned() { unpin_checkout .github/workflows/check.yml; }
+mutate_unpinned() { unpin_checkout .github/workflows/ci.yml; }
 
 mutate_unpinned_yaml() {
-  cp .github/workflows/check.yml .github/workflows/extra.yaml
+  cp .github/workflows/ci.yml .github/workflows/extra.yaml
   unpin_checkout .github/workflows/extra.yaml
 }
 

@@ -79,7 +79,7 @@ action is still pinned to a commit SHA, then tag the commit.
 Until the first CLI release exists, `SITECMD_CLI_SHA256` is the all-zero
 placeholder, and `scripts/check-pins.sh` refuses it unless
 `SITECMD_ALLOW_PLACEHOLDER_DIGEST=1` is set. The release that replaces the
-placeholder also removes that variable from `.github/workflows/check.yml`.
+placeholder also removes that variable from `.github/workflows/ci.yml`.
 
 ## License
 

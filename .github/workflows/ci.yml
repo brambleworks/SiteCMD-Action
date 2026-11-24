@@ -1,0 +1,38 @@
+name: CI
+# The only workflow that checks pull requests. Pull requests and the merge
+# queue run every job here, and the CI job at the end is the one required
+# status check, so a skipped or failed job can never pass unnoticed.
+on:
+  pull_request:
+  merge_group:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Check the pins agree
+        run: bash scripts/check-pins.sh
+      - name: Test the pin check
+        run: bash scripts/check-pins.test.sh
+      - name: Test the CI workflow rules
+        run: bash scripts/check-ci-workflow.test.sh
+      - name: Lint the shell scripts
+        run: shellcheck scripts/*.sh
+  CI:
+    if: always()
+    needs: [check]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
+        with:
+          jobs: ${{ toJSON(needs) }}
