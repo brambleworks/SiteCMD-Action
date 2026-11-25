@@ -3,7 +3,7 @@
 # and the reusable publish workflow, which carries its own copy of the install
 # step because a called workflow cannot use its own repository's composite
 # action). They must agree, and every third-party action must be pinned to a
-# commit.
+# commit with a comment naming its exact vX.Y.Z release tag.
 set -euo pipefail
 shopt -s nullglob
 cd "$(dirname "$0")/.."
@@ -42,6 +42,10 @@ fi
 workflows=(.github/workflows/*.yml .github/workflows/*.yaml)
 if grep -nE '^[[:space:]]*(- )?uses:[[:space:]]*[^./][^@]*@' action.yml ${workflows[@]+"${workflows[@]}"} | grep -vE '@[0-9a-f]{40}( #.*)?$'; then
   echo "every third-party action must be pinned to a 40-character commit SHA" >&2
+  exit 1
+fi
+if grep -nE '^[[:space:]]*(- )?uses:[[:space:]]*[^./][^@]*@[0-9a-f]{40}' action.yml ${workflows[@]+"${workflows[@]}"} | grep -vE '@[0-9a-f]{40} # v[0-9]+\.[0-9]+\.[0-9]+$'; then
+  echo "every commit pin needs a trailing # vX.Y.Z comment naming its exact release tag" >&2
   exit 1
 fi
 echo "pins agree: sitecmd $version_action"

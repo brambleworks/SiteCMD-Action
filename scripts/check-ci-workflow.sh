@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks that .github/workflows/ci.yml is the one workflow that gates pull
 # requests: it runs on pull_request and merge_group without a paths filter or
-# a push trigger, its CI job uses alls-green and needs every other job, so CI,
+# a push trigger, its jobs run on an exact runner image, its CI job uses alls-green and needs every other job, so CI,
 # the only required status check, can't pass while a job failed or never ran,
 # and .github/ci-inventory.json agrees with its jobs. Exits 1 with one line per
 # broken rule.
@@ -58,6 +58,13 @@ else
     [ "$job" = CI ] && continue
     grep -qxF "$job" <<<"$listed" || problems+=("$ci job $job has no row in $inventory")
   done <<<"$jobs"
+fi
+
+# CI runs on an exact runner image, never a moving -latest label, so a check
+# doesn't change under us. publish.yml is the reusable workflow customers call,
+# so it keeps ubuntu-latest and follows GitHub's maintained image for them.
+if grep -nE '^[[:space:]]+runs-on:.*-latest' "$ci" >/dev/null; then
+  problems+=("$ci uses a -latest runner label; pin an exact image such as ubuntu-26.04")
 fi
 
 for workflow in .github/workflows/*.yml .github/workflows/*.yaml; do

@@ -1,0 +1,4 @@
+# actionlint's built-in labels lag the GitHub-hosted Ubuntu rollout.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04

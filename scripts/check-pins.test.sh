@@ -49,6 +49,21 @@ mutate_missing_key() {
   mv publish.trimmed .github/workflows/publish.yml
 }
 
+mutate_major_comment() {
+  sed -E -i.bak 's|(actions/checkout@[0-9a-f]{40}) # v[0-9.]+|\1 # v7|' .github/workflows/ci.yml
+  rm -f .github/workflows/ci.yml.bak
+}
+
+mutate_no_comment() {
+  sed -E -i.bak 's|(actions/checkout@[0-9a-f]{40}) # v[0-9.]+|\1|' .github/workflows/ci.yml
+  rm -f .github/workflows/ci.yml.bak
+}
+
+mutate_branch_comment() {
+  sed -E -i.bak 's|(actions/upload-artifact@[0-9a-f]{40}) # v[0-9.]+|\1 # main|' action.yml
+  rm -f action.yml.bak
+}
+
 mutate_no_publish() { rm -f .github/workflows/publish.yml; }
 
 mutate_placeholder() { set_digest "$placeholder_digest" action.yml .github/workflows/publish.yml; }
@@ -86,6 +101,9 @@ run_case "a mismatched version"                      1 with-override mutate_vers
 run_case "an unpinned uses"                          1 with-override mutate_unpinned
 run_case "an unpinned uses in a .yaml workflow"      1 with-override mutate_unpinned_yaml
 run_case "a missing key"                             1 with-override mutate_missing_key
+run_case "a major-only tag comment"                 1 with-override mutate_major_comment
+run_case "a pin with no tag comment"                1 with-override mutate_no_comment
+run_case "a branch name as the tag comment"         1 with-override mutate_branch_comment
 run_case "a missing publish.yml"                     0 with-override mutate_no_publish
 run_case "the placeholder digest with the override"  0 with-override mutate_placeholder
 run_case "the placeholder digest on its own"         1 no-override   mutate_placeholder

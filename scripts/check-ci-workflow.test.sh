@@ -34,6 +34,13 @@ mutate_unneeded_job() {
 mutate_no_always() { edit '/^    if: always\(\)/d' "$ci"; }
 mutate_unpinned_alls_green() { edit 's|re-actors/alls-green@[0-9a-f]{40}|re-actors/alls-green@main|' "$ci"; }
 mutate_unlisted_job() { edit 's|"job": "check"|"job": "gone"|' .github/ci-inventory.json; }
+# Replaces the first runs-on line. awk, because BSD sed has no 0,/re/ range.
+first_runner() {
+  awk -v label="$1" '!done && /^    runs-on:/ { print "    runs-on: " label; done = 1; next } { print }' "$ci" >"$ci.new"
+  mv "$ci.new" "$ci"
+}
+mutate_latest_runner() { first_runner ubuntu-latest; }
+mutate_latest_runner_array() { first_runner "[self-hosted, macos-latest]"; }
 mutate_second_pr_workflow() {
   printf 'name: Other\non:\n  pull_request:\njobs:\n  other:\n    runs-on: ubuntu-latest\n    steps:\n      - run: "true"\n' \
     >.github/workflows/other.yml
@@ -68,6 +75,8 @@ run_case "CI without if: always()"            1 mutate_no_always
 run_case "an unpinned alls-green"             1 mutate_unpinned_alls_green
 run_case "a second pull request workflow"     1 mutate_second_pr_workflow
 run_case "an inventory naming a missing job"  1 mutate_unlisted_job
+run_case "a floating -latest runner"           1 mutate_latest_runner
+run_case "a -latest label in a runner list"  1 mutate_latest_runner_array
 
 echo "$cases cases, $failures failures"
 [ "$failures" -eq 0 ]
