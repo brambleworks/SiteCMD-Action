@@ -4,6 +4,7 @@ name: CI
 # status check, so a skipped or failed job can never pass unnoticed.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited]
   merge_group:
   workflow_dispatch:
 permissions:
@@ -18,6 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Check the pins agree
         run: bash scripts/check-pins.sh
@@ -25,6 +27,22 @@ jobs:
         run: bash scripts/check-pins.test.sh
       - name: Test the CI workflow rules
         run: bash scripts/check-ci-workflow.test.sh
+      - name: Check agent guide coverage
+        run: bash scripts/check-guide-coverage.sh
+      - name: Test the agent guide coverage check
+        run: bash scripts/check-guide-coverage.test.sh
+      - name: Check agent guide references
+        run: bash scripts/check-guide-references.sh
+      - name: Test the agent guide reference check
+        run: bash scripts/check-guide-references.test.sh
+      - name: Check agent guide triggers
+        env:
+          GUIDE_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          GUIDE_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+          GUIDE_PR_BODY: ${{ github.event.pull_request.body }}
+        run: bash scripts/check-guide-triggers.sh
+      - name: Test the agent guide trigger check
+        run: bash scripts/check-guide-triggers.test.sh
       - name: Lint the shell scripts
         run: shellcheck scripts/*.sh
   CI:
