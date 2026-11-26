@@ -21,6 +21,48 @@
     "was": "nowhere"
   },
   {
+    "check": "Every required agent guide exists and has an exact Claude import",
+    "command": "bash scripts/check-guide-coverage.sh",
+    "job": "check",
+    "stages": ["pr", "queue"],
+    "was": "nowhere"
+  },
+  {
+    "check": "The guide coverage check rejects missing guides and broken Claude imports",
+    "command": "bash scripts/check-guide-coverage.test.sh",
+    "job": "check",
+    "stages": ["pr", "queue"],
+    "was": "nowhere"
+  },
+  {
+    "check": "Agent guide paths, local links, anchors, and trigger patterns resolve",
+    "command": "bash scripts/check-guide-references.sh",
+    "job": "check",
+    "stages": ["pr", "queue"],
+    "was": "nowhere"
+  },
+  {
+    "check": "The guide reference check catches broken references and empty trigger globs",
+    "command": "bash scripts/check-guide-references.test.sh",
+    "job": "check",
+    "stages": ["pr", "queue"],
+    "was": "nowhere"
+  },
+  {
+    "check": "Triggered guides change or have a guide-unchanged reason",
+    "command": "bash scripts/check-guide-triggers.sh",
+    "job": "check",
+    "stages": ["pr", "queue"],
+    "was": "nowhere"
+  },
+  {
+    "check": "The guide trigger check handles changed files and event-specific reasons",
+    "command": "bash scripts/check-guide-triggers.test.sh",
+    "job": "check",
+    "stages": ["pr", "queue"],
+    "was": "nowhere"
+  },
+  {
     "check": "Shell scripts pass shellcheck",
     "command": "shellcheck scripts/*.sh",
     "job": "check",
