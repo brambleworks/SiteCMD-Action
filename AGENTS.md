@@ -22,7 +22,7 @@ The artifact between the two jobs is data the publish job checks and applies, ne
 - `/scripts/install-cli.sh`: downloads, verifies and installs the CLI for the action.
 - `/scripts/check-pins.sh` and `/scripts/check-pins.test.sh`: the pin check and its self-test.
 - `/scripts/check-ci-workflow.sh` and `/scripts/check-ci-workflow.test.sh`: the CI shape rules and their self-test.
-- `/README.md`: customer-facing documentation. Keep it consistent with this guide.
+- `/README.md`: customer-facing documentation: how a fix job runs, the workflow SiteCMD opens, inputs, outputs, the security model, runner requirements and versions. Keep it consistent with this guide, and keep its workflow example identical to the one Connect generates apart from the placeholders.
 
 ## Inputs and outputs
 

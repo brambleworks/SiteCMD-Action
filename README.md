@@ -1,86 +1,134 @@
-# SiteCMD-Action
+# SiteCMD Auto-fix Action
 
-The GitHub Action that runs a SiteCMD fix job in your own repository. SiteCMD
-finds an issue on your site and sends a fix job to your repository, where two
-jobs do the work: this action applies the fix and proves the build, and a
-separate publish job opens the pull request or issue you review like any other.
+Runs SiteCMD fixes inside your own GitHub Actions. SiteCMD finds an issue on
+your site and sends a fix job to your repository. You review the result like
+any other change: a pull request when the fix is a template change, or an issue
+for your coding agent when the finding is in your own code.
 
-## The fix job and the publish job
+## How it works
 
-A fix job is two jobs in your workflow, and only the first one is this action.
+```mermaid
+flowchart LR
+    S[SiteCMD] -->|repository_dispatch| F[Fix job<br/>this action]
+    F -->|workflow artifact| P[Publish job<br/>publish.yml]
+    P --> R[Pull request<br/>or issue]
+```
 
-The fix job is the composite action with `mode: autofix`. It runs on the
-`repository_dispatch` event SiteCMD sends and does nothing on any other event.
-It installs the pinned SiteCMD CLI, claims the job, applies the fix, proves the
-build, and uploads the result as a workflow artifact. It runs with no
-permission to write to your repository.
+1. SiteCMD sends a `repository_dispatch` event of type `sitecmd-fix` to your
+   repository. The action does nothing on any other event.
+2. The fix job runs this action. It installs the pinned SiteCMD CLI, claims the
+   job, applies the fix, proves the build, and uploads the result as a
+   workflow artifact. It runs with no permission to write to your repository.
+3. The publish job runs this repository's reusable workflow on a fresh runner.
+   It checks out your base commit without credentials and applies the artifact
+   the fix job produced.
+4. You review the pull request or issue it opens. A fix whose build did not
+   pass publishes nothing, and the fix job reports the failure instead.
 
-The publish job is this repository's reusable workflow, not a mode of the
-action. Your workflow references it as
-`brambleworks/SiteCMD-Action/.github/workflows/publish.yml@<release sha>` and
-passes `job-id`, `base-sha` and `connect-origin`. It runs on a fresh runner,
-checks out your base commit without credentials, and applies the artifact the
-fix job produced: a pull request when the fix is a template change, or an issue
-for your coding agent when the finding is in your own code. A fix whose build
-did not pass publishes nothing, and the fix job reports the failure instead.
+## Setup
 
-SiteCMD Connect binds the publish job's authority to that workflow file at a
-released commit, which is why there is no publish mode to call from your own
-workflow.
+You don't write the workflow file by hand. When you connect a repository,
+SiteCMD opens a pull request that adds `.github/workflows/sitecmd.yml`, and it
+opens another pull request when a newer version of the workflow is available.
+Each one is an ordinary pull request: read the diff, merge it when you're happy
+with it, and close it when you're not.
 
-## The inputs you set
+The workflow it adds looks like this, with every action pinned to a full commit
+SHA:
 
-Three inputs carry your connection to SiteCMD. Everything else is wiring that
-the workflow file sets for you.
+```yaml
+name: SiteCMD
+on:
+  repository_dispatch:
+    types: [sitecmd-fix]
+permissions:
+  contents: read
+jobs:
+  autofix:
+    if: github.event.action == 'sitecmd-fix'
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.sitecmd.outputs.publish }}
+    steps:
+      - uses: actions/checkout@<commit sha> # v7
+        with:
+          ref: ${{ github.event.client_payload.base_sha }}
+          persist-credentials: false
+      - id: sitecmd
+        uses: brambleworks/SiteCMD-Action@<release sha> # <version>
+        with:
+          connect-origin: https://connect.sitecmd.com
+          connection-export: ${{ secrets.SITECMD_CONNECTION_EXPORT }}
+          passphrase: ${{ secrets.SITECMD_CONNECTION_PASSPHRASE }}
+  publish:
+    needs: autofix
+    if: github.event.action == 'sitecmd-fix' && needs.autofix.outputs.publish == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    uses: brambleworks/SiteCMD-Action/.github/workflows/publish.yml@<release sha> # <version>
+    with:
+      job-id: ${{ github.event.client_payload.job_id }}
+      base-sha: ${{ github.event.client_payload.base_sha }}
+      connect-origin: https://connect.sitecmd.com
+```
 
-| Input | What it is |
-| --- | --- |
-| `connect-origin` | The SiteCMD Connect origin this job reports to. |
-| `connection-export` | Your encrypted connection export. Keep it in a repository secret. |
-| `passphrase` | The passphrase that export was encrypted with. Keep it in a repository secret. |
+## Inputs
 
-The action also accepts `ci-token`, your site's CI token. It is read by a later
-release and can be left unset today.
+Three inputs carry your connection to SiteCMD. The rest are wiring the
+workflow sets for you.
 
-## The workflow file
+| Input               | Required      | Description                                                                                    |
+| ------------------- | ------------- | ---------------------------------------------------------------------------------------------- |
+| `connect-origin`    | Yes           | The SiteCMD Connect origin this job reports to. It is also the OIDC audience the CLI requests. |
+| `connection-export` | For `autofix` | Your encrypted connection export. Keep it in a repository secret.                              |
+| `passphrase`        | For `autofix` | The passphrase the export was encrypted with. Keep it in a repository secret.                  |
+| `mode`              | No            | `autofix` (the default) runs the fix job. `submit-commit` is accepted and does nothing yet.    |
+| `artifact-dir`      | No            | Where the fix job writes its artifact. Defaults to a runner temporary directory.               |
+| `ci-token`          | No            | Your site's CI token. Reserved for a later release; leave it unset.                            |
 
-You do not write the workflow file by hand. SiteCMD Connect opens a pull request
-that adds it when you connect a repository, and opens another pull request when
-a newer version of the workflow is available. Each one is an ordinary pull
-request: read the diff, merge it when you are happy with it, close it when you
-are not.
+## Outputs
 
-## How the two jobs are separated
+| Output         | Description                                                                                                                      |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `publish`      | `true` when the artifact carries something for the publish job; `false` otherwise, including when the action had nothing to run. |
+| `job_id`       | The fix job the action ran.                                                                                                      |
+| `artifact_dir` | The directory the artifact was written to.                                                                                       |
 
-The fix job holds the connection secrets and never holds a token that can write
-to your repository. The publish job runs on a fresh runner from this
-repository's reusable workflow and holds the write token for one operation. The
-artifact that passes between them is data that the publish job checks and
-applies, never a script it runs.
+## Security
 
-## Runner requirements
+- **The two jobs are separated.** The fix job holds the connection secrets and
+  never holds a token that can write to your repository. The publish job runs
+  on a fresh runner from this repository's reusable workflow and holds the
+  write token for one operation.
+- **The artifact is data, never code.** What passes between the jobs is data
+  the publish job checks and applies, never a script it runs.
+- **The publish job can't be called from your own workflow.** SiteCMD binds the
+  publish job's authority to `publish.yml` at a released commit, which is why
+  there is no publish mode in this action.
+- **The CLI is verified before it runs.** The action installs an exact CLI
+  version and checks its SHA-256 against the digest pinned in this
+  repository, then requires the binary to report that version.
 
-The action supports GitHub-hosted Linux x86_64 runners, and
+To report a vulnerability, follow the
+[security disclosure process](https://sitecmd.com/docs/security-disclosure).
+Please don't open a public issue.
+
+## Requirements
+
+The action runs on GitHub-hosted Linux x86_64 runners, and
 `scripts/install-cli.sh` refuses to run anywhere else. The CLI passes
 credentials through git's configuration environment, so it needs git 2.31 or
-newer on the runner. GitHub-hosted runners satisfy both.
+newer. GitHub-hosted runners meet both.
 
-## Cutting a release
+## Versions
 
-The CLI version and its SHA-256 are pinned in two places, the composite action
-and the reusable publish workflow. A called workflow cannot use a composite
-action from its own repository without checking that repository out into the
-caller's workspace, so `publish.yml` carries its own copy of the install step
-instead of calling `scripts/install-cli.sh`. To cut a release, bump
-`SITECMD_CLI_VERSION` and `SITECMD_CLI_SHA256` in both files, run
-`bash scripts/check-pins.sh` to confirm they agree and that every third-party
-action is still pinned to a commit SHA, then tag the commit.
-
-Until the first CLI release exists, `SITECMD_CLI_SHA256` is the all-zero
-placeholder, and `scripts/check-pins.sh` refuses it unless
-`SITECMD_ALLOW_PLACEHOLDER_DIGEST=1` is set. The release that replaces the
-placeholder also removes that variable from `.github/workflows/ci.yml`.
+A release is a `vX.Y.Z` tag on a commit. Reference the action and the publish
+workflow by that commit's full SHA, as the workflow SiteCMD opens does.
 
 ## License
 
-Apache-2.0. See `LICENSE`.
+Apache-2.0. See [LICENSE](LICENSE).
